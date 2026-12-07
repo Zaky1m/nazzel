@@ -4,6 +4,17 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.4] - 2026-12-07
+
+### Fixed
+
+- YouTube downloads failed with "The page needs to be reloaded". The app only moved to another YouTube client after an HTTP 403, so any other refusal ended the download. It now tries the next client after any error except a missing video, in the quality list too
+- After yt-dlp updated itself in a running app, the old copy of its YouTube solver stayed loaded until the app was restarted
+
+### Changed
+
+- yt-dlp 2026.12.06 and yt-dlp-ejs 0.9.0 are bundled
+
 ## [1.3.3] - 2026-11-01
 
 ### Added

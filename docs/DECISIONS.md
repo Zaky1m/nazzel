@@ -51,6 +51,18 @@ app folder so a parsed player is reused, and files older than 14 days go.
 **Why.** Most videos need no script at all. The fallback keeps the videos
 that do working, only slower.
 
+## Any YouTube refusal moves to the next client
+
+**Context.** In December 2026 YouTube started answering some of yt-dlp's
+default clients with "The page needs to be reloaded". The app only switched
+clients after an HTTP 403, so the download stopped while other clients still
+worked.
+**Decision.** Every error except a missing video moves on to the next client.
+Clients that need no player script go first, and if all of them fail the
+error shown is the one from the first attempt.
+**Why.** YouTube changes which client it refuses, and how, every few weeks. A
+list of known error texts would always be one change behind.
+
 ## SQLite in the native layer
 
 **Decision.** Kotlin owns the download database; Flutter only reads it.

@@ -15,7 +15,7 @@ import traceback
 import urllib.request
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.3.3"
+ENGINE_VERSION = "1.3.4"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
@@ -384,10 +384,14 @@ def info(url, lg):
     extra = {"skip_download": True, "extract_flat": "in_playlist"}
     if item:
         extra.update({"noplaylist": False, "playlist_items": item})
-    modes = _js_modes(base)
-    for js in modes:
+    attempts = _attempts(base)
+    first = None
+    data, options = None, []
+    for n, (client, js) in enumerate(attempts, 1):
+        last = n == len(attempts)
+        opts = {**extra, **_client_args(client)}
         try:
-            with yt_dlp.YoutubeDL(_opts(extra, lg, js=js)) as ydl:
+            with yt_dlp.YoutubeDL(_opts(opts, lg, js=js)) as ydl:
                 data = ydl.extract_info(base, download=False)
             if data.get("_type") == "playlist" and not item:
                 entries = [e for e in (data.get("entries") or []) if e]
@@ -397,16 +401,21 @@ def info(url, lg):
             options = _options(data.get("formats") or [], data.get("duration"))
         except EngineError:
             raise
-        except Exception as e:  # noqa: BLE001 - the fast attempt falls back to the full one
-            if js == modes[-1] or _classify(str(e)) == "missing":
+        except Exception as e:  # noqa: BLE001 - YouTube refuses some clients; the next one may work
+            if _classify(str(e)) == "missing":
                 raise
-            lg.add("attempt", f"js={js} failed: {str(e)[:250]}")
+            lg.add("attempt", f"client={client or 'default'} js={js} failed: {str(e)[:250]}")
+            first = first or e
+            if last:
+                raise first
             continue
-        if options or js == modes[-1]:
+        if options or last:
             break
-        lg.add("attempt", f"js={js} gave no options")
+        lg.add("attempt", f"client={client or 'default'} js={js} gave no options")
     lg.add("options", json.dumps([(o["id"], o["label"], o["size"]) for o in options]))
     if not options:
+        if first:
+            raise first
         raise EngineError("extractor", "no downloadable formats")
     return {
         "ok": True,
@@ -420,9 +429,10 @@ def info(url, lg):
     }
 
 
-# YouTube serves some clients URLs that answer 403 without a proof-of-origin token or a JS runtime,
-# neither of which exists on a phone, so other clients are tried in turn when that happens.
-_YT_CLIENTS = ("android_vr", "tv", "ios", "mweb")
+# YouTube refuses some clients outright ("The page needs to be reloaded", UNPLAYABLE) and serves others
+# URLs that answer 403 without a proof-of-origin token, so on any failure the next client is tried.
+# Clients that need no player script come first because QuickJS is slow on a phone.
+_YT_CLIENTS = ("android_vr", "ios", "android", "web_safari", "web_embedded", "mweb", "tv_simply", "tv")
 
 
 def _is_youtube(url):
@@ -437,6 +447,14 @@ def _js_modes(url):
     return (False, True) if _qjs_path and _is_youtube(url) else (True,)
 
 
+def _attempts(url):
+    return [(None, js) for js in _js_modes(url)] + [(c, True) for c in (_YT_CLIENTS if _is_youtube(url) else ())]
+
+
+def _client_args(client):
+    return {"extractor_args": {"youtube": {"player_client": [client]}}} if client else {}
+
+
 @_logged(always=True)
 def download(url, option_id, out_dir, progress_cb, lg):
     """progress_cb(percent: float, speed: float|None) -> bool. Returning True cancels."""
@@ -445,11 +463,9 @@ def download(url, option_id, out_dir, progress_cb, lg):
     report = getattr(progress_cb, "onProgress", progress_cb)
     lg.check = lambda: report(-1.0, 0.0)
     base, item = _split_item(url)
-    attempts = [(None, js) for js in _js_modes(base)]
-    attempts += [(c, True) for c in (_YT_CLIENTS if _is_youtube(base) else ())]
-    last = None
-    for client, js in attempts:
-        extra = {"extractor_args": {"youtube": {"player_client": [client]}}} if client else {}
+    first = None
+    for client, js in _attempts(base):
+        extra = _client_args(client)
         if item:
             extra.update({"noplaylist": False, "playlist_items": item})
         lg.add("phase", f"extract {base} item={item} option={option_id} client={client or 'default'} js={js}")
@@ -459,12 +475,12 @@ def download(url, option_id, out_dir, progress_cb, lg):
             return _download_info(data, option_id, out_dir, progress_cb, lg, extra, js)
         except (_Cancelled, EngineError):
             raise
-        except Exception as e:  # noqa: BLE001 - the fast attempt and 403s move on to the next one
+        except Exception as e:  # noqa: BLE001 - YouTube refuses some clients; the next one may work
             lg.add("attempt", f"client={client or 'default'} js={js} failed: {str(e)[:250]}")
-            if _classify(str(e)) == "missing" or (js and "403" not in str(e) and "forbidden" not in str(e).lower()):
+            if _classify(str(e)) == "missing" or not _is_youtube(base):
                 raise
-            last = e
-    raise last
+            first = first or e
+    raise first
 
 
 def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None, js=True):
@@ -556,7 +572,7 @@ def update():
     if target in sys.path:
         sys.path.remove(target)
     sys.path.insert(0, target)
-    for name in [m for m in sys.modules if m == "yt_dlp" or m.startswith("yt_dlp.")]:
+    for name in [m for m in sys.modules if m.split(".")[0] in ("yt_dlp", "yt_dlp_ejs")]:
         del sys.modules[name]
     importlib.invalidate_caches()
     return {"ok": True, "version": _version(), "updated": True}

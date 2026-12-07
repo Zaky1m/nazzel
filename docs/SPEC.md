@@ -57,8 +57,10 @@ is no server, account or tracking.
   permission is needed from Android 10
 - YouTube: yt-dlp's client that needs no player script is tried first. If it
   fails or offers no formats, the bundled QuickJS-NG runs yt-dlp's challenge
-  solver, and parsed players are cached for 14 days. When a stream answers
-  HTTP 403, other YouTube clients are tried in turn
+  solver, and parsed players are cached for 14 days. If YouTube still refuses
+  (an error such as "The page needs to be reloaded", or HTTP 403), other
+  YouTube clients are tried in turn, both for the quality list and for the
+  download. Only a video that no longer exists stops the search early
 - Sites that check the TLS fingerprint get a browser fingerprint through
   curl_cffi
 - If extraction fails because a site changed, the downloader updates itself
