@@ -7,6 +7,7 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import io.flutter.plugin.common.BinaryMessenger
@@ -156,6 +157,24 @@ class EngineChannel(
                     activity.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }.isSuccess)
             }
+            "reportInfo" -> background(result) {
+                val info = ctx.packageManager.getPackageInfo(ctx.packageName, 0)
+                org.json.JSONObject()
+                    .put("app", "${info.versionName} (${info.longVersionCode})")
+                    .put("android", "${android.os.Build.VERSION.RELEASE} (API ${android.os.Build.VERSION.SDK_INT})")
+                    .put("engine", PyBridge.engineNote(ctx))
+                    .put("ytdlp", PyBridge.version(ctx))
+                    .toString()
+            }
+            "shareText" -> {
+                val text = call.argument<String>("text").orEmpty()
+                result.success(runCatching {
+                    activity.startActivity(
+                        Intent.createChooser(Intent(Intent.ACTION_SEND).setType("text/plain").putExtra(Intent.EXTRA_TEXT, text), null)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                }.isSuccess)
+            }
             "saveLocation" -> result.success(MediaSaver.label(ctx))
             "pickFolder" -> {
                 pendingPick?.success(null)
@@ -184,9 +203,18 @@ class EngineChannel(
                 result.success(true)
             }
             "askNotifications" -> {
-                if (activity.checkSelfPermission(Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-                    activity.requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 7)
+                fun missing(permission: String) =
+                    activity.checkSelfPermission(permission) != PackageManager.PERMISSION_GRANTED
+                val wanted = buildList {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && missing(Manifest.permission.POST_NOTIFICATIONS)) {
+                        add(Manifest.permission.POST_NOTIFICATIONS)
+                    }
+                    // Android 9 needs this to write into the shared Download folder.
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && missing(Manifest.permission.WRITE_EXTERNAL_STORAGE)) {
+                        add(Manifest.permission.WRITE_EXTERNAL_STORAGE)
+                    }
                 }
+                if (wanted.isNotEmpty()) activity.requestPermissions(wanted.toTypedArray(), 7)
                 result.success(true)
             }
             else -> result.notImplemented()

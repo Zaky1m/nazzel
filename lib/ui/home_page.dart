@@ -10,6 +10,7 @@ import '../engine/engine_api.dart';
 import '../engine/models.dart';
 import 'playlist_picker.dart';
 import 'quality.dart';
+import 'report.dart';
 import 'widgets/channel_button.dart';
 import 'widgets/common.dart';
 import 'widgets/glyph.dart';
@@ -34,6 +35,8 @@ class _HomePageState extends State<HomePage> {
   bool _loading = false;
   String? _error;
   String? _errorDetail;
+  String _errorCode = '';
+  String _errorNote = '';
   int _token = 0;
   String? _lastUrl;
 
@@ -73,6 +76,8 @@ class _HomePageState extends State<HomePage> {
       _selected = null;
       _error = null;
       _errorDetail = null;
+      _errorCode = '';
+      _errorNote = '';
       _loading = false;
     });
   }
@@ -116,12 +121,15 @@ class _HomePageState extends State<HomePage> {
         _error = S.error(e.code);
         // Only the failures that are not explained by the message above get the engine's own words.
         _errorDetail = const ['unknown', 'extractor'].contains(e.code) ? _scrub(e.message) : null;
+        _errorCode = e.code;
+        _errorNote = e.message;
         _loading = false;
       });
     } catch (_) {
       if (!mounted || token != _token) return;
       setState(() {
         _error = S.error(null);
+        _errorCode = 'unknown';
         _loading = false;
       });
     }
@@ -257,6 +265,15 @@ class _HomePageState extends State<HomePage> {
                     style: TextStyle(color: p.mute, fontSize: 11, height: 1.3),
                   ),
                 ),
+              if (_errorCode != 'unsupported')
+                Padding(
+                  padding: const EdgeInsets.only(top: 10),
+                  child: SoftButton(
+                    label: S.reportProblem,
+                    icon: Icons.flag_outlined,
+                    onTap: () => showReport(context, url: _lastUrl ?? '', code: _errorCode, note: _errorNote),
+                  ),
+                ),
             ],
           ),
         ),
@@ -271,6 +288,7 @@ class _HomePageState extends State<HomePage> {
       for (final o in info.options)
         QualityChip(
           label: qualityLabel(o),
+          detail: qualityDetail(o),
           selected: _selected?.id == o.id,
           onTap: () => setState(() => _selected = o),
         ),

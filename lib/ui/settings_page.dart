@@ -247,18 +247,6 @@ class _SettingsPageState extends State<SettingsPage> {
                 ),
                 _section(p, S.sectionStats),
                 _statsCard(p),
-                _section(p, S.sectionAbout),
-                SurfaceCard(
-                  padding: const EdgeInsets.all(14),
-                  child: Column(
-                    crossAxisAlignment: CrossAxisAlignment.start,
-                    children: [
-                      Text(S.aboutPrivacy, style: TextStyle(color: p.text, fontSize: 13, height: 1.5)),
-                      const SizedBox(height: 8),
-                      Text(S.aboutRights, style: TextStyle(color: p.mute, fontSize: 12.5, height: 1.5)),
-                    ],
-                  ),
-                ),
                 _versionLine(p),
               ],
             ),

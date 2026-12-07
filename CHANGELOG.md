@@ -4,6 +4,39 @@ All notable changes are listed here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/) and versions follow
 [Semantic Versioning](https://semver.org/).
 
+## [1.3.3] - 2026-11-01
+
+### Added
+
+- Every quality button now shows its own file size under its name (1080p, 720p and so on). When a site gives no byte count the size is estimated from the bitrate and the length
+- Audio now offers up to three levels with their bitrate and size, so a smaller file can be chosen when storage is short
+- Android 9 phones can install the app. Files are written straight into `Download/Nazzel` after the phone asks for storage access; Android 10 and later are unchanged
+
+### Changed
+
+- Streams that arrive as many small pieces (HLS and DASH) are fetched four pieces at a time, which fills a fast connection better
+
+## [1.3.2] - 2026-10-28
+
+### Fixed
+
+- YouTube links took over two minutes to show their qualities on slower phones. YouTube is now read first in the way that needs no player script, which is the slow step on a phone, and the old way stays as the fallback
+
+## [1.3.1] - 2026-10-28
+
+### Added
+
+- A "Report a problem" button under a failed preview and on failed downloads. It shows the exact text first (site name, error kind, app, engine and Android versions; never the link) and sends it only through the share sheet when you agree
+
+### Removed
+
+- The "About" card in Settings (privacy and rights note). The privacy policy stays in `docs/PRIVACY.md`
+
+### Fixed
+
+- Facebook and Instagram share links (`/share/v/`, `/share/r/`, `fb.watch`) were refused as unsupported, because 1.3.0 switched off the part of the engine that follows their redirect
+- Instagram posts that only some audiences can see are reported as private instead of a general error
+
 ## [1.3.0] - 2026-10-28
 
 ### Added

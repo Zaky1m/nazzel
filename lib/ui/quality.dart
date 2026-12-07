@@ -1,5 +1,6 @@
 import 'package:flutter/material.dart';
 
+import '../core/format.dart';
 import '../core/small_caps.dart';
 import '../core/strings.dart';
 import '../core/theme.dart';
@@ -22,6 +23,12 @@ String qualityLabel(QualityOption o) {
   return smallCaps(o.label);
 }
 
+/// Second line of a quality chip: the audio bitrate and the file size, so storage can decide the choice.
+String qualityDetail(QualityOption o) => [
+  if (o.isAudio && (o.bitrate ?? 0) > 0) '${o.bitrate} ${smallCaps('kbps')}',
+  formatBytes(o.size),
+].where((t) => t.isNotEmpty).join(' · ');
+
 /// Picks the option closest to the saved default without going above it; the first video option is the best one.
 QualityOption pickQuality(List<QualityOption> options, String? pref) {
   final videos = options.where((o) => !o.isAudio).toList();
@@ -35,9 +42,10 @@ QualityOption pickQuality(List<QualityOption> options, String? pref) {
 }
 
 class QualityChip extends StatelessWidget {
-  const QualityChip({super.key, required this.label, required this.selected, required this.onTap});
+  const QualityChip({super.key, required this.label, required this.selected, required this.onTap, this.detail = ''});
 
   final String label;
+  final String detail;
   final bool selected;
   final VoidCallback onTap;
 
@@ -48,21 +56,32 @@ class QualityChip extends StatelessWidget {
       button: true,
       selected: selected,
       child: InkWell(
-        borderRadius: BorderRadius.circular(999),
+        borderRadius: BorderRadius.circular(18),
         onTap: onTap,
         child: Container(
           padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
           decoration: BoxDecoration(
             color: selected ? p.accent : Colors.transparent,
-            borderRadius: BorderRadius.circular(999),
+            borderRadius: BorderRadius.circular(18),
             border: Border.all(color: selected ? p.accent : p.line),
           ),
-          child: Text(
-            label,
-            style: TextStyle(
-              color: selected ? p.onAccent : p.mute,
-              fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
-            ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Text(
+                label,
+                style: TextStyle(
+                  color: selected ? p.onAccent : p.mute,
+                  fontWeight: selected ? FontWeight.w600 : FontWeight.w400,
+                ),
+              ),
+              if (detail.isNotEmpty)
+                Text(
+                  detail,
+                  textDirection: TextDirection.ltr,
+                  style: TextStyle(color: (selected ? p.onAccent : p.mute).withValues(alpha: 0.8), fontSize: 11),
+                ),
+            ],
           ),
         ),
       ),

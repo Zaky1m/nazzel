@@ -69,10 +69,10 @@ class S {
   static const channelUrl = 'https://t.me/flfl0fl';
   static String newVersion(String v) => 'نسخة جديدة $v متاحة';
   static String versionLabel(String v) => 'الإصدار $v';
-  static const sectionAbout = 'عن التطبيق';
-  static const aboutPrivacy =
-      'نزّل ما بيجمع أي بيانات عنك ولا بيبعتها لأي جهة. الروابط والتحميلات بتفضل على موبايلك بس.';
-  static const aboutRights = 'حمّل بس المحتوى اللي ليك حق تحميله، والمسؤولية على المستخدم.';
+  static const reportProblem = 'إبلاغ عن مشكلة';
+  static const reportTitle = 'إبلاغ عن مشكلة';
+  static const reportBody = 'ده كل اللي هيتبعت. من غير الرابط ولا اسم الفيديو. اختار تبعته فين.';
+  static const reportSend = 'إرسال';
   static const noLinkFound = 'مفيش رابط في النص ده';
   static const openFailed = 'ماقدرتش أفتح الملف';
 

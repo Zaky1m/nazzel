@@ -39,9 +39,27 @@ def test_progressive_files_without_resolution_use_their_ids():
     assert engine._selector("best", FACEBOOK_PROGRESSIVE) == "hd/b"
 
 
-def test_audio_only_sites_offer_one_audio_choice():
-    assert ids(SOUNDCLOUD) == ["audio"]
+def test_audio_sites_offer_a_lighter_choice_next_to_the_best():
+    assert ids(SOUNDCLOUD) == ["audio", "ahls_opus"]
     assert engine._selector("audio", SOUNDCLOUD) == "http_mp3/b"
+    assert engine._selector("ahls_opus", SOUNDCLOUD) == "hls_opus/b"
+
+
+def test_audio_tiers_carry_their_bitrate_and_stay_below_the_best():
+    opts = engine._options(SOUNDCLOUD)
+    assert [(o["id"], o["bitrate"]) for o in opts] == [("audio", 128), ("ahls_opus", 64)]
+
+
+def test_at_most_three_audio_tiers_and_a_missing_one_falls_back_to_the_best():
+    many = [{"format_id": str(i), "ext": "m4a", "vcodec": "none", "acodec": "aac", "abr": a}
+            for i, a in enumerate((256, 128, 96, 64, 48))]
+    assert [o["id"] for o in engine._options(many)] == ["audio", "a1", "a2"]
+    assert engine._selector("a999", many) == "0/b"
+
+
+def test_size_is_estimated_from_bitrate_and_length_when_the_site_gives_none():
+    opts = engine._options(FACEBOOK_PROGRESSIVE, duration=100)
+    assert opts[0]["size"] == 1200 * 125 * 100 and opts[1]["size"] == 500 * 125 * 100
 
 
 def test_playlist_options_resolve_to_the_nearest_lower_quality():

@@ -27,8 +27,8 @@ android {
 
     defaultConfig {
         applicationId = "app.nazzel"
-        // MediaStore saves without storage permissions need API 29.
-        minSdk = 29
+        // Android 9 saves through a storage permission and a plain folder write (see MediaSaver.saveLegacy).
+        minSdk = 28
         targetSdk = flutter.targetSdkVersion
         versionCode = flutter.versionCode
         versionName = flutter.versionName

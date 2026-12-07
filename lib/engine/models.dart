@@ -1,11 +1,19 @@
 class QualityOption {
-  const QualityOption({required this.id, required this.kind, required this.quality, required this.label, this.size});
+  const QualityOption({
+    required this.id,
+    required this.kind,
+    required this.quality,
+    required this.label,
+    this.size,
+    this.bitrate,
+  });
 
   final String id;
   final String kind;
   final int quality;
   final String label;
   final int? size;
+  final int? bitrate;
 
   bool get isAudio => kind == 'audio';
 
@@ -15,6 +23,7 @@ class QualityOption {
     quality: (j['quality'] as num?)?.toInt() ?? 0,
     label: j['label'] as String,
     size: (j['size'] as num?)?.toInt(),
+    bitrate: (j['bitrate'] as num?)?.toInt(),
   );
 }
 
@@ -81,8 +90,10 @@ class DownloadItem {
     required this.batchId,
     required this.batchTitle,
     required this.createdAt,
+    this.url = '',
   });
 
+  final String url;
   final String id, title, status, optionId;
   final String? thumb, mime, error, detail, batchId, batchTitle;
   final int createdAt;
@@ -106,6 +117,7 @@ class DownloadItem {
     batchId: j['batchId'] as String?,
     batchTitle: j['batchTitle'] as String?,
     createdAt: (j['createdAt'] as num?)?.toInt() ?? 0,
+    url: j['url'] as String? ?? '',
   );
 }
 

@@ -32,7 +32,8 @@ is no server, account or tracking.
   video is 1080p) and include only what the phone can finish: single files,
   or H.264/HEVC video plus AAC audio that it can combine. AV1 and VP9 streams
   are skipped
-- "Audio only" appears when the site offers a separate audio stream
+- Each quality button shows its own size (estimated from bitrate and length when the site gives no byte count)
+- "Audio only" appears when the site offers a separate audio stream, with up to two smaller levels shown with their bitrate
 - The default choice follows the saved default quality and never goes above it
 
 ## Playlists, albums and multi-video posts
@@ -51,11 +52,13 @@ is no server, account or tracking.
 - Separate video and audio streams are downloaded one after the other and
   combined into MP4 with Android's `MediaMuxer`, without re-encoding.
   HLS downloads, which arrive as MPEG-TS, are remuxed into MP4 the same way
-- Files are saved through MediaStore to `Download/Nazzel`, video and audio
+- Files are saved through MediaStore to `Download/Nazzel` (on Android 9 the app asks for storage access and writes the file there itself), video and audio
   alike, unless the user picks another folder in Settings. No storage
-  permission is needed
-- YouTube: the bundled QuickJS-NG runs yt-dlp's challenge solver. When a
-  stream answers HTTP 403, other YouTube clients are tried in turn
+  permission is needed from Android 10
+- YouTube: yt-dlp's client that needs no player script is tried first. If it
+  fails or offers no formats, the bundled QuickJS-NG runs yt-dlp's challenge
+  solver, and parsed players are cached for 14 days. When a stream answers
+  HTTP 403, other YouTube clients are tried in turn
 - Sites that check the TLS fingerprint get a browser fingerprint through
   curl_cffi
 - If extraction fails because a site changed, the downloader updates itself
@@ -68,6 +71,16 @@ unsupported link, no connection, site changed, merge failed, could not save,
 interrupted). A failed download keeps a short technical note with links and
 file paths removed, which can be copied from the list and disappears with the
 item. A preview that fails shows the same kind of note under the message.
+
+## Reporting a problem
+
+A failed preview, a failed share sheet and a failed download offer "Report a
+problem". The app builds a short text with the site name, the kind of error,
+a note from the engine with links and post ids removed, and the app, engine,
+yt-dlp and Android versions. A dialog shows that text; only if the user taps
+Send does it go to the system share sheet, where the user picks the
+destination. Nothing is sent by the app itself, and the link is never included.
+Errors for unsupported links have no report button.
 
 ## No logs
 
@@ -107,7 +120,7 @@ process died is marked as failed and can be retried.
 
 Default quality, ask for quality when sharing, save location (any folder, chosen with the system picker),
 temporary file lifetime (read only), statistics (downloads so far, files kept
-and their size), and a short note about privacy and rights.
+and their size), and the version number.
 
 ## Interface
 

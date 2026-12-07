@@ -2,9 +2,13 @@ package app.nazzel
 
 import android.content.ContentValues
 import android.content.Context
+import android.Manifest
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.media.MediaScannerConnection
 import android.net.Uri
+import android.os.Build
+import android.os.Environment
 import android.provider.DocumentsContract
 import android.provider.MediaStore
 import java.io.File
@@ -41,7 +45,50 @@ object MediaSaver {
         if (tree != null) {
             runCatching { return saveToTree(ctx, tree, file, displayName, mime) }
         }
-        return saveToMediaStore(ctx, file, displayName, mime)
+        return if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) saveLegacy(ctx, file, displayName, mime)
+        else saveToMediaStore(ctx, file, displayName, mime)
+    }
+
+    /** Android 9 has no MediaStore.Downloads or RELATIVE_PATH, so the file is written to the shared folder directly. */
+    @Suppress("DEPRECATION")
+    private fun saveLegacy(ctx: Context, file: File, displayName: String, mime: String): Uri {
+        check(ctx.checkSelfPermission(Manifest.permission.WRITE_EXTERNAL_STORAGE) == PackageManager.PERMISSION_GRANTED) {
+            "storage permission not granted"
+        }
+        val dir = File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS), "Nazzel")
+        check(dir.isDirectory || dir.mkdirs()) { "could not create ${dir.path}" }
+        val target = freeName(dir, displayName)
+        try {
+            file.copyTo(target)
+        } catch (e: Exception) {
+            target.delete()
+            throw e
+        }
+        // A MediaStore row gives the file a content:// address that viewers and the share sheet accept.
+        val values = ContentValues().apply {
+            put(MediaStore.MediaColumns.DATA, target.absolutePath)
+            put(MediaStore.MediaColumns.DISPLAY_NAME, target.name)
+            put(MediaStore.MediaColumns.MIME_TYPE, mime)
+            put(MediaStore.MediaColumns.SIZE, target.length())
+        }
+        val uri = ctx.contentResolver.insert(MediaStore.Files.getContentUri("external"), values)
+        if (uri == null) {
+            target.delete()
+            error("MediaStore insert failed")
+        }
+        MediaScannerConnection.scanFile(ctx, arrayOf(target.absolutePath), arrayOf(mime), null)
+        return uri
+    }
+
+    /** MediaStore renames a clash on its own; a plain folder would overwrite the earlier download. */
+    private fun freeName(dir: File, name: String): File {
+        var candidate = File(dir, name)
+        var n = 1
+        while (candidate.exists()) {
+            candidate = File(dir, "${name.substringBeforeLast('.')} ($n).${name.substringAfterLast('.', "")}".trimEnd('.'))
+            n++
+        }
+        return candidate
     }
 
     private fun saveToTree(ctx: Context, tree: Uri, file: File, displayName: String, mime: String): Uri {
@@ -103,6 +150,13 @@ object MediaSaver {
     fun delete(ctx: Context, uri: String): Boolean {
         val target = Uri.parse(uri)
         return runCatching {
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q && !DocumentsContract.isDocumentUri(ctx, target)) {
+                // Before Android 10 deleting the row leaves the file behind, so the file goes first.
+                ctx.contentResolver.query(target, arrayOf(MediaStore.MediaColumns.DATA), null, null, null)?.use {
+                    @Suppress("DEPRECATION")
+                    if (it.moveToFirst()) File(it.getString(0)).delete()
+                }
+            }
             if (DocumentsContract.isDocumentUri(ctx, target)) DocumentsContract.deleteDocument(ctx.contentResolver, target)
             else ctx.contentResolver.delete(target, null, null) > 0
         }.getOrDefault(false)

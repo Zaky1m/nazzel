@@ -32,8 +32,17 @@ def test_unsupported_url_message_wins_over_unavailable_wording():
     assert engine._classify("ERROR: Unsupported URL: https://example.com/this-video-is-not-available") == "unsupported"
 
 
-def test_unknown_sites_are_not_fetched():
-    assert engine._opts()["allowed_extractors"] == ["default", "-generic"]
+def test_share_links_keep_the_generic_extractor_that_follows_their_redirect():
+    # facebook.com/share/v/... and fb.watch/... have no extractor of their own; only a redirect leads to one
+    assert "allowed_extractors" not in engine._opts()
+
+
+@pytest.mark.parametrize("message", [
+    "ERROR: [Instagram] DeoFWsgytsW: This content isn't available to everyone: It can't be seen by certain audiences.",
+    "ERROR: [Instagram] X: Restricted Video: You must be 18 years old",
+])
+def test_restricted_instagram_posts_are_reported_as_private(message):
+    assert engine._classify(message) == "private"
 
 
 def test_link_without_an_extractor_is_unsupported():

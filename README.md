@@ -34,7 +34,7 @@ Private posts and posts that need an account are not supported.
 
 ## Install
 
-Download `nazzel.apk` from the [latest release](https://github.com/Zaky1m/nazzel/releases/latest) and open it on the phone. Android 10 or later on a 64-bit ARM phone is required. Later versions are offered inside the app.
+Download `nazzel.apk` from the [latest release](https://github.com/Zaky1m/nazzel/releases/latest) and open it on the phone. Android 9 or later on a 64-bit ARM phone is required. Later versions are offered inside the app.
 
 ## Build
 

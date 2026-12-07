@@ -17,7 +17,7 @@ any third party for its own purposes.
 | Downloaded videos and audio | Saved where you ask | `Download/Nazzel`, or the folder you choose |
 | Download list, statistics, settings | To show your downloads and defaults | On the phone, removed when you delete an item or uninstall the app |
 
-The app writes no log files. It asks for no location, contacts, camera,
+The app writes no log files. "Report a problem" builds a short text (site name, error kind, versions, no link) and shows it to you; it leaves the phone only if you choose where to send it from the share sheet. It asks for no location, contacts, camera,
 microphone, photos or account permission.
 
 ## Network connections

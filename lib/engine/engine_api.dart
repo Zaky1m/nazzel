@@ -73,6 +73,9 @@ class EngineApi {
   Future<void> delete(String id) => _channel.invokeMethod('delete', {'id': id});
   Future<void> deleteMany(List<String> ids) => _channel.invokeMethod('deleteMany', {'ids': ids});
   Future<bool> openLink(String url) async => await _channel.invokeMethod<bool>('openLink', {'url': url}) ?? false;
+  Future<Map<String, dynamic>> reportInfo() async =>
+      jsonDecode(await _channel.invokeMethod<String>('reportInfo') ?? '{}') as Map<String, dynamic>;
+  Future<bool> shareText(String text) async => await _channel.invokeMethod<bool>('shareText', {'text': text}) ?? false;
   Future<String> saveLocation() async => await _channel.invokeMethod<String>('saveLocation') ?? '';
 
   /// Opens the system folder picker; returns the new location label, or null when the user backs out.

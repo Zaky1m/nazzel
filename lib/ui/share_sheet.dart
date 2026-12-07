@@ -8,6 +8,8 @@ import '../engine/engine_api.dart';
 import '../engine/models.dart';
 import 'playlist_picker.dart';
 import 'quality.dart';
+import 'report.dart';
+import 'widgets/common.dart';
 import 'widgets/glyph.dart';
 
 /// Root of the translucent activity opened from the system share menu.
@@ -44,6 +46,9 @@ class _ShareSheetState extends State<ShareSheet> {
   VideoInfo? _info;
   QualityOption? _selected;
   String? _error;
+  String _errorCode = '';
+  String _errorNote = '';
+  String _url = '';
   bool _starting = false;
   Set<int> _picked = {};
 
@@ -60,6 +65,7 @@ class _ShareSheetState extends State<ShareSheet> {
         _fail(S.noLinkFound);
         return;
       }
+      _url = url;
       final info = await _api.info(url);
       final pref = await _api.getPref('default_quality');
       if (!mounted) return;
@@ -69,8 +75,11 @@ class _ShareSheetState extends State<ShareSheet> {
         _picked = {for (var i = 0; i < info.items.length; i++) i};
       });
     } on EngineFailure catch (e) {
+      _errorCode = e.code;
+      _errorNote = e.message;
       _fail(S.error(e.code));
     } catch (_) {
+      _errorCode = 'unknown';
       _fail(S.error(null));
     }
   }
@@ -174,6 +183,17 @@ class _ShareSheetState extends State<ShareSheet> {
           ),
         ],
       ),
+      if (_errorCode.isNotEmpty && _errorCode != 'unsupported') ...[
+        const SizedBox(height: 10),
+        Align(
+          alignment: AlignmentDirectional.centerStart,
+          child: SoftButton(
+            label: S.reportProblem,
+            icon: Icons.flag_outlined,
+            onTap: () => showReport(context, url: _url, code: _errorCode, note: _errorNote),
+          ),
+        ),
+      ],
       const SizedBox(height: 14),
       _button(p, S.close, Icons.close_rounded, _api.closeShare),
     ],
@@ -232,6 +252,7 @@ class _ShareSheetState extends State<ShareSheet> {
           for (final o in info.options)
             QualityChip(
               label: qualityLabel(o),
+              detail: qualityDetail(o),
               selected: _selected?.id == o.id,
               onTap: () => setState(() => _selected = o),
             ),

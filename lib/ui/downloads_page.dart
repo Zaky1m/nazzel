@@ -7,6 +7,7 @@ import '../core/theme.dart';
 import '../engine/engine_api.dart';
 import '../engine/models.dart';
 import 'widgets/channel_button.dart';
+import 'report.dart';
 import 'widgets/common.dart';
 
 class DownloadsPage extends StatefulWidget {
@@ -353,6 +354,12 @@ class _DownloadsPageState extends State<DownloadsPage> {
     if (item.isFailed) {
       return [
         SoftButton(label: S.retry, icon: Icons.refresh_rounded, onTap: () => _api.retry(item.id)),
+        if (item.status == 'failed' && item.error != 'interrupted')
+          SoftButton(
+            label: null,
+            icon: Icons.flag_outlined,
+            onTap: () => showReport(context, url: item.url, code: item.error ?? 'unknown', note: item.detail ?? ''),
+          ),
         if ((item.detail ?? '').isNotEmpty)
           SoftButton(label: null, icon: Icons.copy_rounded, onTap: () => _copy(item.detail!)),
         del,

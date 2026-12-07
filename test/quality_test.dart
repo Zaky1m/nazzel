@@ -18,6 +18,18 @@ void main() {
     });
   });
 
+  group('qualityDetail', () {
+    test('shows the size of a video option', () {
+      const o = QualityOption(id: 'q720', kind: 'video', quality: 720, label: '720p', size: 52428800);
+      expect(qualityDetail(o), '50.0 ᴍʙ');
+    });
+    test('shows bitrate and size of an audio option', () {
+      const o = QualityOption(id: 'a1', kind: 'audio', quality: 0, label: 'audio', size: 3145728, bitrate: 128);
+      expect(qualityDetail(o), '128 ᴋʙᴘѕ · 3.0 ᴍʙ');
+    });
+    test('is empty when nothing is known', () => expect(qualityDetail(audio), ''));
+  });
+
   group('pickQuality', () {
     final options = [video('q1080', 1080), video('q720', 720), video('q480', 480), audio];
     test('defaults to the best video', () => expect(pickQuality(options, null).id, 'q1080'));

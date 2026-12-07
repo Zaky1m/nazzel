@@ -40,16 +40,31 @@ are not offered and audio is saved as M4A, not MP3.
 Android only allows executing files from the app's native library folder, so
 native libraries are extracted at install time.
 
+## YouTube without the player script first
+
+**Context.** A tester's phone needed over two minutes for every YouTube link,
+while TikTok on the same phone was instant. The step only YouTube has is
+parsing its 3 MB player script in QuickJS, which has no JIT.
+**Decision.** Try yt-dlp's script-free YouTube client first and fall back to
+the QuickJS path when it fails or offers nothing. yt-dlp's cache lives in the
+app folder so a parsed player is reused, and files older than 14 days go.
+**Why.** Most videos need no script at all. The fallback keeps the videos
+that do working, only slower.
+
 ## SQLite in the native layer
 
 **Decision.** Kotlin owns the download database; Flutter only reads it.
 **Why.** The download service keeps running with the interface closed, so it
 must be the single writer.
 
-## Minimum Android 10
+## Minimum Android 9
 
-**Decision.** API 29. **Why.** Saving to the gallery through MediaStore
-without a storage permission starts there.
+**Decision.** API 28. **Why.** Many budget phones still run Android 9.
+From Android 10 saving goes through MediaStore with no permission; on
+Android 9 the app asks for storage access (limited to API 28 in the manifest)
+and writes the file into `Download/Nazzel` itself, then adds it to MediaStore
+so viewers and the share sheet get a normal address. The app is arm64 only,
+so a phone running a 32-bit Android still cannot install it.
 
 ## R8 disabled
 

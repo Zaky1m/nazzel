@@ -15,11 +15,12 @@ import traceback
 import urllib.request
 
 # Bumped whenever engine.py changes; signed engine updates only apply when newer than this.
-ENGINE_VERSION = "1.3.0"
+ENGINE_VERSION = "1.3.3"
 
 _RELEASES = "https://github.com/yt-dlp/yt-dlp/releases"
 _API_LATEST = "https://api.github.com/repos/yt-dlp/yt-dlp/releases/latest"
 _TIMEOUT = 25
+_CACHE_DAYS = 14
 _data_dir = None
 _qjs_path = None
 _store = False
@@ -49,10 +50,31 @@ def configure(data_dir, qjs_path=None, store=False):
     _data_dir = data_dir
     _store = bool(store)
     _qjs_path = qjs_path if qjs_path and os.access(qjs_path, os.X_OK) else None
+    _prune_cache()
     path = _updated_path()
     if not _store and path and os.path.isfile(path) and path not in sys.path:
         sys.path.insert(0, path)
     return json.dumps({"ok": True, "version": _version()})
+
+
+def _cache_dir():
+    return os.path.join(_data_dir, "ytcache") if _data_dir else None
+
+
+def _prune_cache():
+    # yt-dlp keeps every YouTube player it has parsed; a new one ships most weeks.
+    root = _cache_dir()
+    if not root or not os.path.isdir(root):
+        return
+    limit = time.time() - _CACHE_DAYS * 86400
+    for d, _, files in os.walk(root):
+        for f in files:
+            fp = os.path.join(d, f)
+            try:
+                if os.path.getmtime(fp) < limit:
+                    os.remove(fp)
+            except OSError:
+                pass
 
 
 def _updated_path():
@@ -78,7 +100,8 @@ def _classify(message):
     low = message.lower()
     if "unsupported url" in low or "no suitable extractor" in low:
         return "unsupported"
-    if any(k in low for k in ("registered users", "log in", "login", "sign in", "private", "not available", "unavailable", "removed", "age-restricted", "confirm your age")):
+    if any(k in low for k in ("registered users", "log in", "login", "sign in", "private", "not available", "isn't available", "unavailable", "removed", "age-restricted", "confirm your age",
+                            "can't be seen", "certain audiences", "available to everyone", "restricted")):
         return "private"
     if any(k in low for k in ("not found", "http error 404", "does not exist", "deleted", "no longer available")):
         return "missing"
@@ -190,19 +213,34 @@ def _quality(f):
     return min(h, w) if h and w else (h or 0)
 
 
-def _size(*fmts):
+def _size(*fmts, duration=None):
     total = sum((f.get("filesize") or f.get("filesize_approx") or 0) for f in fmts if f)
+    if not total and duration:
+        # Many sites report no byte count, but the bitrate and the length give a close estimate.
+        total = int(sum((f.get("tbr") or f.get("abr") or 0) for f in fmts if f) * 125 * duration)
     return total or None
 
 
 def _muxable(f):
-    # MediaMuxer on API 29 can put H.264/HEVC in an MP4, but not AV1 or VP9.
+    # MediaMuxer can put H.264/HEVC in an MP4, but not AV1 or VP9.
     codec = str(f.get("vcodec") or "")
     return f.get("ext") in _MUX_EXT and not codec.startswith(("av01", "vp9", "vp09"))
 
 
 def _abr(f):
     return f.get("abr") or f.get("tbr") or 0
+
+
+def _audio_levels(audios, best):
+    """The best audio plus up to two clearly smaller ones, so a low-storage phone can pick a lighter file."""
+    buckets = {}
+    for f in audios:
+        if _abr(f) and _abr(f) < _abr(best) * 0.85:
+            key = int(_abr(f) // 32)
+            if key not in buckets or (_AUDIO_PREF.get(f.get("ext"), 1), _abr(f)) > (
+                    _AUDIO_PREF.get(buckets[key].get("ext"), 1), _abr(buckets[key])):
+                buckets[key] = f
+    return [best] + sorted(buckets.values(), key=_abr, reverse=True)[:2]
 
 
 def _choices(formats):
@@ -232,20 +270,25 @@ def _choices(formats):
             choices.append({"id": f"f{f['format_id']}", "kind": "video", "quality": 0,
                             "label": f"tier{rank}", "video": f, "audio": None})
     if best_audio:
-        choices.append({"id": "audio", "kind": "audio", "quality": 0, "label": "audio", "video": None, "audio": best_audio})
+        for i, f in enumerate(_audio_levels(audios, best_audio)):
+            choices.append({"id": "audio" if i == 0 else f"a{f['format_id']}", "kind": "audio", "quality": 0,
+                            "label": "audio", "video": None, "audio": f})
     return choices
 
 
-def _options(formats):
+def _options(formats, duration=None):
     return [{"id": c["id"], "kind": c["kind"], "quality": c["quality"], "label": c["label"],
-             "size": _size(c["video"], c["audio"])} for c in _choices(formats)]
+             "size": _size(c["video"], c["audio"], duration=duration),
+             "bitrate": round(_abr(c["audio"])) if c["kind"] == "audio" and c["audio"] and _abr(c["audio"]) else None}
+            for c in _choices(formats)]
 
 
 def _pick(option_id, choices):
     """Exact option, or for playlists (where options are generic) the closest one not above the request."""
     videos = [c for c in choices if c["kind"] == "video"]
-    if option_id == "audio":
-        return next((c for c in choices if c["kind"] == "audio"), videos[-1] if videos else None)
+    if option_id.startswith("a"):
+        exact = next((c for c in choices if c["id"] == option_id), None)
+        return exact or next((c for c in choices if c["kind"] == "audio"), videos[-1] if videos else None)
     exact = next((c for c in choices if c["id"] == option_id), None)
     if exact or not videos:
         return exact
@@ -258,12 +301,12 @@ def _pick(option_id, choices):
 def _selector(option_id, formats):
     choice = _pick(option_id, _choices(formats))
     if not choice:
-        return "ba/b" if option_id == "audio" else "b"
+        return "ba/b" if option_id.startswith("a") else "b"
     ids = [f["format_id"] for f in (choice["video"], choice["audio"]) if f]
     return "+".join(ids) + "/b"
 
 
-def _opts(extra=None, lg=None):
+def _opts(extra=None, lg=None, js=True):
     opts = {
         "quiet": True,
         "no_warnings": True,
@@ -273,10 +316,11 @@ def _opts(extra=None, lg=None):
         "restrictfilenames": True,
         "nopart": False,
         "noprogress": True,
-        # Arbitrary web pages are not a supported source, so an unknown link fails at once with "unsupported".
-        "allowed_extractors": ["default", "-generic"],
     }
-    if _qjs_path:
+    if _cache_dir():
+        # Parsing YouTube's player is the slow part on a phone; the cache lets it happen once per player.
+        opts["cachedir"] = _cache_dir()
+    if _qjs_path and js:
         # YouTube's signature and n-parameter challenges are solved by yt-dlp-ejs running inside QuickJS.
         opts["js_runtimes"] = {"quickjs": {"path": _qjs_path}}
     if lg is not None:
@@ -340,15 +384,27 @@ def info(url, lg):
     extra = {"skip_download": True, "extract_flat": "in_playlist"}
     if item:
         extra.update({"noplaylist": False, "playlist_items": item})
-    with yt_dlp.YoutubeDL(_opts(extra, lg)) as ydl:
-        data = ydl.extract_info(base, download=False)
-    if data.get("_type") == "playlist" and not item:
-        entries = [e for e in (data.get("entries") or []) if e]
-        if len(entries) > 1:
-            return _playlist_payload(base, data, lg)
-    data = _single(data)
-    formats = data.get("formats") or []
-    options = _options(formats)
+    modes = _js_modes(base)
+    for js in modes:
+        try:
+            with yt_dlp.YoutubeDL(_opts(extra, lg, js=js)) as ydl:
+                data = ydl.extract_info(base, download=False)
+            if data.get("_type") == "playlist" and not item:
+                entries = [e for e in (data.get("entries") or []) if e]
+                if len(entries) > 1:
+                    return _playlist_payload(base, data, lg)
+            data = _single(data)
+            options = _options(data.get("formats") or [], data.get("duration"))
+        except EngineError:
+            raise
+        except Exception as e:  # noqa: BLE001 - the fast attempt falls back to the full one
+            if js == modes[-1] or _classify(str(e)) == "missing":
+                raise
+            lg.add("attempt", f"js={js} failed: {str(e)[:250]}")
+            continue
+        if options or js == modes[-1]:
+            break
+        lg.add("attempt", f"js={js} gave no options")
     lg.add("options", json.dumps([(o["id"], o["label"], o["size"]) for o in options]))
     if not options:
         raise EngineError("extractor", "no downloadable formats")
@@ -373,6 +429,14 @@ def _is_youtube(url):
     return any(h in url for h in ("youtube.com", "youtu.be"))
 
 
+def _js_modes(url):
+    """QuickJS has no JIT, so solving YouTube's player script can take minutes on a slow phone.
+
+    yt-dlp has a YouTube client that needs no script; it goes first and the script stays as the fallback.
+    """
+    return (False, True) if _qjs_path and _is_youtube(url) else (True,)
+
+
 @_logged(always=True)
 def download(url, option_id, out_dir, progress_cb, lg):
     """progress_cb(percent: float, speed: float|None) -> bool. Returning True cancels."""
@@ -381,28 +445,29 @@ def download(url, option_id, out_dir, progress_cb, lg):
     report = getattr(progress_cb, "onProgress", progress_cb)
     lg.check = lambda: report(-1.0, 0.0)
     base, item = _split_item(url)
-    clients = (None,) + (_YT_CLIENTS if _is_youtube(base) else ())
+    attempts = [(None, js) for js in _js_modes(base)]
+    attempts += [(c, True) for c in (_YT_CLIENTS if _is_youtube(base) else ())]
     last = None
-    for client in clients:
+    for client, js in attempts:
         extra = {"extractor_args": {"youtube": {"player_client": [client]}}} if client else {}
         if item:
             extra.update({"noplaylist": False, "playlist_items": item})
-        lg.add("phase", f"extract {base} item={item} option={option_id} client={client or 'default'}")
+        lg.add("phase", f"extract {base} item={item} option={option_id} client={client or 'default'} js={js}")
         try:
-            with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg)) as probe:
+            with yt_dlp.YoutubeDL(_opts({"skip_download": True, **extra}, lg, js=js)) as probe:
                 data = _single(probe.extract_info(base, download=False))
-            return _download_info(data, option_id, out_dir, progress_cb, lg, extra)
+            return _download_info(data, option_id, out_dir, progress_cb, lg, extra, js)
         except (_Cancelled, EngineError):
             raise
-        except Exception as e:  # noqa: BLE001 - only 403 moves on to the next client
-            lg.add("attempt", f"client={client or 'default'} failed: {str(e)[:250]}")
-            if "403" not in str(e) and "forbidden" not in str(e).lower():
+        except Exception as e:  # noqa: BLE001 - the fast attempt and 403s move on to the next one
+            lg.add("attempt", f"client={client or 'default'} js={js} failed: {str(e)[:250]}")
+            if _classify(str(e)) == "missing" or (js and "403" not in str(e) and "forbidden" not in str(e).lower()):
                 raise
             last = e
     raise last
 
 
-def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
+def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None, js=True):
     yt_dlp = _ytdlp()
     os.makedirs(out_dir, exist_ok=True)
     state = {}
@@ -424,7 +489,7 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
     selector = _selector(option_id, data.get("formats") or [])
     lg.add("phase", f"selector={selector}")
     extra = {k: v for k, v in (extra or {}).items() if k not in ("playlist_items", "noplaylist")}
-    with yt_dlp.YoutubeDL(_opts({"format": selector, "skip_download": True, **extra}, lg)) as ydl:
+    with yt_dlp.YoutubeDL(_opts({"format": selector, "skip_download": True, **extra}, lg, js=js)) as ydl:
         picks = ydl.process_ie_result(dict(data), download=False).get("requested_formats") or [None]
     expected[0] = sum((f.get("filesize") or f.get("filesize_approx") or 0) for f in picks if f)
     lg.add("phase", f"streams={[(f or {}).get('format_id') for f in picks]} expected_bytes={expected[0]}")
@@ -441,8 +506,10 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
             "outtmpl": os.path.join(out_dir, "%(extractor)s_%(id).60B" + suffix + ".%(ext)s"),
             "progress_hooks": [hook],
             "overwrites": True,
+            # HLS and DASH streams arrive as many small pieces; fetching several at once is what fills a fast line.
+            "concurrent_fragment_downloads": 4,
             **extra,
-        }, lg)
+        }, lg, js=js)
         with yt_dlp.YoutubeDL(opts) as ydl:
             result = ydl.process_ie_result(dict(data), download=True)
         got = [d["filepath"] for d in (result.get("requested_downloads") or [])
@@ -455,7 +522,7 @@ def _download_info(data, option_id, out_dir, progress_cb, lg, extra=None):
         "ok": True,
         "files": files,
         "title": data.get("title") or "",
-        "audio_only": option_id == "audio" or not any(f.get("vcodec") not in (None, "none") for f in picks if f)
+        "audio_only": option_id.startswith("a") or not any(f.get("vcodec") not in (None, "none") for f in picks if f)
         and all(_is_audio(f) for f in picks if f) and any(picks),
     }
 
